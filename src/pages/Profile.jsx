@@ -220,7 +220,7 @@ export const Profile = () => {
     <div className="space-y-6">
       {/* Page Header */}
       <PageHeader
-        title="Brand Profile & Digital Showroom"
+        title="Brand Profile"
         subtitle="Manage brand identity, marketing banners, certified achievements, and equipment services"
         breadcrumbs={[{ label: "Administration" }, { label: "Brand Profile" }]}
       />

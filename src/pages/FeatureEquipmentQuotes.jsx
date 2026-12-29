@@ -5,17 +5,20 @@ import {
   Phone,
   Eye,
   MapPin,
+  UserPlus,
+  X,
 } from "lucide-react";
 import { getProductQuotations } from "../services/productQuotation";
 import { useAuth } from "../context/AuthContext";
 import { useBrand } from "../hooks/useBrand";
 import { useDataTable } from "../hooks/useDataTable";
 import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
-import { useCRM } from "../context/CRMContext";
+import { QUOTE_STATUS_CONFIG } from "../config/crmStatuses";
 import PageHeader from "../components/common/PageHeader";
 import TableToolbar from "../components/common/TableToolbar";
 import DataTable from "../components/common/DataTable";
 import LeadDetail from "../components/crm/LeadDetail";
+import AssignLeadsModal from "../components/crm/AssignLeadsModal";
 import StatusBadge from "../components/common/StatusBadge";
 import PriorityBadge from "../components/common/PriorityBadge";
 import Button from "../components/common/Button";
@@ -27,10 +30,11 @@ import { getApiErrorMessage } from "../utils/errorHandler";
 import toast from "react-hot-toast";
 
 export const FeatureEquipmentQuotes = () => {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { brandId, brandName } = useBrand();
-  const { hasPermission } = usePermissions();
-  const { leads } = useCRM();
+  const { hasPermission, isAdmin } = usePermissions();
+
+  const partnersAdminId = user?.partners_admin_id ?? user?.admin_id ?? user?.id ?? null;
 
   const [quotes, setQuotes] = useState([]);
   const [page, setPage] = useState(1);
@@ -39,9 +43,12 @@ export const FeatureEquipmentQuotes = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [emptyMessage, setEmptyMessage] = useState("");
 
   // Selected quote mapped to CRM Lead structure for drawer
   const [selectedLead, setSelectedLead] = useState(null);
+  const [assignModalLeads, setAssignModalLeads] = useState(null);
+  const [localAssignments, setLocalAssignments] = useState({});
 
   const canExport = hasPermission(PERMISSIONS.QUOTES_EXPORT);
 
@@ -51,28 +58,41 @@ export const FeatureEquipmentQuotes = () => {
         setIsRefreshing(true);
       }
       setError(null);
+      setEmptyMessage("");
 
       try {
         const response = await getProductQuotations({
           brand_id: brandId,
           page: targetPage,
           token,
+          ...(partnersAdminId ? { partners_admin_id: partnersAdminId } : {}),
         });
 
         const records = Array.isArray(response?.data) ? response.data : [];
+        const pagination = response?.pagination || {};
         setQuotes(records);
-        setLastPage(Number(response?.last_page || 1));
-        setTotalRecords(Number(response?.total_records || records.length));
-        setPage(targetPage);
+        setLastPage(Number(pagination.last_page ?? response?.last_page ?? 1));
+        setTotalRecords(Number(pagination.total ?? response?.total_records ?? records.length));
+        setPage(Number(pagination.current_page ?? targetPage));
+
+        if (records.length === 0 && response?.message) {
+          setEmptyMessage(response.message);
+        }
       } catch (err) {
         const msg = getApiErrorMessage(err, "Failed to load equipment quotation requests.");
-        setError(msg);
+        if (err?.status === 404 && /no\s*(data|record|quote)/i.test(msg)) {
+          setQuotes([]);
+          setTotalRecords(0);
+          setEmptyMessage(msg);
+        } else {
+          setError(msg);
+        }
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [brandId, token]
+    [brandId, token, partnersAdminId]
   );
 
   useEffect(() => {
@@ -88,25 +108,39 @@ export const FeatureEquipmentQuotes = () => {
     };
   }, [fetchQuotes]);
 
-  // Enrich raw quotes with CRM Lead repository ownership & metadata
+  // Enrich raw quotes with real API fields only (no fabricated defaults)
   const enrichedQuotes = useMemo(() => {
     return quotes.map((item) => {
-      const matchCrmLead = leads.find(
-        (l) => String(l.id) === String(item.id) || l.phone === (item.phone_no || item.phone)
-      );
+      const localAssign = localAssignments[String(item.id)];
+      const rawStatus = item.status || "New";
+      const normalizedStatus = String(rawStatus)
+        .toLowerCase()
+        .trim()
+        .replace(/[\s-]+/g, "_");
 
       return {
         ...item,
-        status: item.status || matchCrmLead?.status || "new",
-        priority: item.priority || matchCrmLead?.priority || "medium",
-        assigned_name: matchCrmLead?.assigned_name || null,
-        assigned_to: matchCrmLead?.assigned_to || null,
-        state: matchCrmLead?.state || item.state || "Maharashtra",
-        city: matchCrmLead?.city || item.location || "Mumbai",
-        pipeline_stage: matchCrmLead?.pipeline_stage || "new",
+        status: rawStatus,
+        status_key: normalizedStatus,
+        priority: item.priority || null,
+        assigned_name:
+          localAssign?.assigned_name ||
+          item.assigned_name ||
+          item.sub_admin_name ||
+          item.sub_admin?.username ||
+          null,
+        assigned_to:
+          localAssign?.assigned_to ||
+          item.assigned_to ||
+          item.sub_admin_id ||
+          item.sub_admin?.id ||
+          null,
+        state: item.state || null,
+        city: item.city || item.location || null,
+        comment: item.comment || "",
       };
     });
-  }, [quotes, leads]);
+  }, [quotes, localAssignments]);
 
   // Reusable data table management
   const {
@@ -117,15 +151,15 @@ export const FeatureEquipmentQuotes = () => {
     sortBy,
     setSortBy,
     filteredData,
-    statusCounts,
     selectedIds,
     toggleSelect,
     toggleSelectAll,
+    clearSelection,
   } = useDataTable({
     data: enrichedQuotes,
-    searchFields: ["full_name", "email", "phone_no", "model_name", "location", "brand_name", "city", "state"],
+    searchFields: ["full_name", "email", "phone_no", "model_name", "location", "brand_name", "city", "state", "comment"],
     initialSortBy: "newest",
-    statusField: "status",
+    statusField: "status_key",
   });
 
   // Export filtered or selected records
@@ -175,13 +209,13 @@ export const FeatureEquipmentQuotes = () => {
       email: row.email,
       state: row.state,
       city: row.city || row.location,
-      equipment_interest: row.model_name || "Featured Equipment",
+      equipment_interest: row.model_name || null,
       model_name: row.model_name,
       product_id: row.product_id,
-      message: `Buyer inquiry for ${row.model_name}. Role: ${row.role || "Contractor"}`,
-      pipeline_stage: row.pipeline_stage,
+      message: row.message || (row.model_name ? `Quote request for ${row.model_name}` : ""),
+      comment: row.comment,
       status: row.status,
-      priority: row.priority === "high" ? "hot" : row.priority === "low" ? "cold" : "warm",
+      priority: row.priority === "high" ? "hot" : row.priority === "low" ? "cold" : row.priority || null,
       assigned_to: row.assigned_to,
       assigned_name: row.assigned_name,
       created_at: row.created_at,
@@ -218,10 +252,12 @@ export const FeatureEquipmentQuotes = () => {
               {row.model_name || row.brand_name || "Featured Product"}
             </span>
             <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <MapPin className="w-3 h-3" />
-                {row.city ? `${row.city}, ` : ""}{row.state}
-              </span>
+              {(row.city || row.state) && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="w-3 h-3" />
+                  {row.city ? `${row.city}, ` : ""}{row.state || ""}
+                </span>
+              )}
               {row.product_id && <span>ID: {row.product_id}</span>}
             </div>
           </div>
@@ -290,30 +326,55 @@ export const FeatureEquipmentQuotes = () => {
         label: "Action",
         align: "right",
         render: (_, row) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenLeadDetail(row);
-            }}
-            icon={Eye}
-          >
-            View
-          </Button>
+          <div className="flex items-center justify-end gap-1.5">
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAssignModalLeads([row]);
+                }}
+                icon={UserPlus}
+                title="Assign quote lead to Sub Admin"
+              >
+                Assign
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenLeadDetail(row);
+              }}
+              icon={Eye}
+            >
+              View
+            </Button>
+          </div>
         ),
       },
     ],
-    []
+    [isAdmin]
   );
 
-  const tabs = [
-    { value: "all", label: "All Quotes", count: statusCounts.all || enrichedQuotes.length },
-    { value: "new", label: "New", count: statusCounts.new || 0 },
-    { value: "contacted", label: "Contacted", count: statusCounts.contacted || 0 },
-    { value: "resolved", label: "Resolved", count: statusCounts.resolved || 0 },
-  ];
+  const statusOptions = useMemo(() => {
+    const countsByKey = {};
+    enrichedQuotes.forEach((item) => {
+      countsByKey[item.status_key] = (countsByKey[item.status_key] || 0) + 1;
+    });
+
+    return [
+      { value: "all", label: `All Statuses (${enrichedQuotes.length})` },
+      ...Object.entries(QUOTE_STATUS_CONFIG).map(([key, cfg]) => ({
+        value: key,
+        label: `${cfg.label} (${countsByKey[key] || 0})`,
+      })),
+    ];
+  }, [enrichedQuotes]);
 
   const hasActiveFilters = Boolean(searchTerm.trim() || statusFilter !== "all" || sortBy !== "newest");
 
@@ -355,10 +416,17 @@ export const FeatureEquipmentQuotes = () => {
         search={searchTerm}
         onSearchChange={setSearchTerm}
         searchPlaceholder="Search buyer, model, phone, email, territory..."
-        tabs={tabs}
-        activeTab={statusFilter}
-        onTabChange={setStatusFilter}
         filters={[
+          {
+            key: "status",
+            label: "Status",
+            placeholder: "All Statuses",
+            value: statusFilter,
+            onChange: (val) => setStatusFilter(val || "all"),
+            options: statusOptions,
+            isClearable: false,
+            width: "w-48",
+          },
           {
             key: "sort",
             label: "Sort By",
@@ -382,6 +450,45 @@ export const FeatureEquipmentQuotes = () => {
         }}
       />
 
+      {/* Bulk Selection Action Bar (Admin Only) */}
+      {isAdmin && selectedIds.size > 0 && (
+        <div className="p-3 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+          <div className="flex items-center gap-2 text-xs font-semibold text-orange-900 dark:text-orange-200">
+            <span className="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-bold">
+              {selectedIds.size}
+            </span>
+            <span>
+              {selectedIds.size === 1 ? "quote lead" : "quote leads"} selected for Sub Admin assignment
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon={X}
+              onClick={clearSelection}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              icon={UserPlus}
+              onClick={() => {
+                const selectedRows = filteredData.filter((row) => selectedIds.has(row.id));
+                if (selectedRows.length > 0) {
+                  setAssignModalLeads(selectedRows);
+                }
+              }}
+            >
+              Assign to Sub Admin
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Main DataTable with integrated Pagination */}
       <DataTable
         columns={columns}
@@ -395,7 +502,11 @@ export const FeatureEquipmentQuotes = () => {
         onSelectAll={toggleSelectAll}
         onRowClick={(row) => handleOpenLeadDetail(row)}
         emptyTitle="No equipment quotes found"
-        emptyDescription="No quotation requests match your current search and filter settings."
+        emptyDescription={
+          hasActiveFilters
+            ? "No quotation requests match your current search and filter settings."
+            : emptyMessage || "No equipment quotation requests have been received yet."
+        }
         pagination={
           !isLoading && !error && totalRecords > 0
             ? {
@@ -413,7 +524,33 @@ export const FeatureEquipmentQuotes = () => {
         isOpen={Boolean(selectedLead)}
         onClose={() => setSelectedLead(null)}
         lead={selectedLead}
+        onAssignClick={isAdmin ? (lead) => setAssignModalLeads([lead]) : undefined}
       />
+
+      {/* Assign Feature Equipment Leads Modal (Admin Only) */}
+      {isAdmin && (
+        <AssignLeadsModal
+          isOpen={Boolean(assignModalLeads)}
+          onClose={() => setAssignModalLeads(null)}
+          leads={assignModalLeads || []}
+          leadType="feature_equipments"
+          onSuccess={({ subAdmin, subAdminId, leadIds }) => {
+            const assignedName = subAdmin?.username ? `@${subAdmin.username}` : "Assigned Sub Admin";
+            setLocalAssignments((prev) => {
+              const next = { ...prev };
+              leadIds.forEach((id) => {
+                next[String(id)] = {
+                  assigned_to: subAdminId,
+                  assigned_name: assignedName,
+                };
+              });
+              return next;
+            });
+            clearSelection();
+            fetchQuotes(page);
+          }}
+        />
+      )}
     </div>
   );
 };

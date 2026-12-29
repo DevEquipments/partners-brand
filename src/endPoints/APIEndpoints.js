@@ -88,6 +88,16 @@ const API_ENDPOINTS = {
     url: "/update-sub-admin-status",
     method: "post",
   },
+
+  assignLeadToSubAdminBrandEnquiry: {
+    url: "/assign-lead-to-subadmin-brand-enquiry",
+    method: "post",
+  },
+
+  assignLeadToSubAdminFeatureEquipments: {
+    url: "/assign-lead-to-subadmin-feature-equipments",
+    method: "post",
+  },
 };
 
 export default API_ENDPOINTS;
