@@ -4,16 +4,20 @@ import {
   RefreshCw,
   Phone,
   Eye,
+  UserPlus,
+  X,
 } from "lucide-react";
 import { getPremiumBrandInquiries } from "../services/inquiryApi";
+import { useAuth } from "../context/AuthContext";
 import { useBrand } from "../hooks/useBrand";
 import { useDataTable } from "../hooks/useDataTable";
 import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
-import { useCRM } from "../context/CRMContext";
+import { ENQUIRY_STATUS_CONFIG } from "../config/crmStatuses";
 import PageHeader from "../components/common/PageHeader";
 import TableToolbar from "../components/common/TableToolbar";
 import DataTable from "../components/common/DataTable";
 import LeadDetail from "../components/crm/LeadDetail";
+import AssignLeadsModal from "../components/crm/AssignLeadsModal";
 import StatusBadge from "../components/common/StatusBadge";
 import Button from "../components/common/Button";
 import Avatar from "../components/common/Avatar";
@@ -24,9 +28,11 @@ import { getApiErrorMessage } from "../utils/errorHandler";
 import toast from "react-hot-toast";
 
 export const CustomerEnquiry = () => {
+  const { user } = useAuth();
   const { brandId, brandName } = useBrand();
-  const { hasPermission } = usePermissions();
-  const { leads } = useCRM();
+  const { hasPermission, isAdmin } = usePermissions();
+
+  const partnersAdminId = user?.partners_admin_id ?? user?.admin_id ?? user?.id ?? null;
 
   const [inquiries, setInquiries] = useState([]);
   const [page, setPage] = useState(1);
@@ -35,9 +41,12 @@ export const CustomerEnquiry = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [emptyMessage, setEmptyMessage] = useState("");
 
   // Selected inquiry mapped to CRM Lead model for detail drawer
   const [selectedLead, setSelectedLead] = useState(null);
+  const [assignModalLeads, setAssignModalLeads] = useState(null);
+  const [localAssignments, setLocalAssignments] = useState({});
 
   const canExport = hasPermission(PERMISSIONS.ENQUIRIES_EXPORT);
 
@@ -47,27 +56,40 @@ export const CustomerEnquiry = () => {
         setIsRefreshing(true);
       }
       setError(null);
+      setEmptyMessage("");
 
       try {
         const response = await getPremiumBrandInquiries({
           brand_id: brandId,
           page: targetPage,
+          ...(partnersAdminId ? { partners_admin_id: partnersAdminId } : {}),
         });
 
         const records = Array.isArray(response?.data) ? response.data : [];
+        const pagination = response?.pagination || {};
         setInquiries(records);
-        setLastPage(Number(response?.last_page || 1));
-        setTotalRecords(Number(response?.total_records || records.length));
-        setPage(targetPage);
+        setLastPage(Number(pagination.last_page ?? response?.last_page ?? 1));
+        setTotalRecords(Number(pagination.total ?? response?.total_records ?? records.length));
+        setPage(Number(pagination.current_page ?? targetPage));
+
+        if (records.length === 0 && response?.message) {
+          setEmptyMessage(response.message);
+        }
       } catch (err) {
         const msg = getApiErrorMessage(err, "Failed to load customer enquiries.");
-        setError(msg);
+        if (err?.status === 404 && /no\s*(data|record|enquir)/i.test(msg)) {
+          setInquiries([]);
+          setTotalRecords(0);
+          setEmptyMessage(msg);
+        } else {
+          setError(msg);
+        }
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [brandId]
+    [brandId, partnersAdminId]
   );
 
   useEffect(() => {
@@ -83,25 +105,38 @@ export const CustomerEnquiry = () => {
     };
   }, [fetchEnquiries]);
 
-  // Merge real backend API data with local CRM repository assignment/metadata
+  // Enrich real backend API data without fabricated hardcoded fields
   const enrichedInquiries = useMemo(() => {
     return inquiries.map((item) => {
-      const matchCrmLead = leads.find(
-        (l) => String(l.id) === String(item.id) || l.phone === (item.mobile || item.phone)
-      );
+      const localAssign = localAssignments[String(item.id)];
+      const rawStatus = item.status || "New";
+      const normalizedStatus = String(rawStatus)
+        .toLowerCase()
+        .trim()
+        .replace(/[\s-]+/g, "_");
 
       return {
         ...item,
-        status: item.status || matchCrmLead?.status || "new",
-        assigned_name: matchCrmLead?.assigned_name || null,
-        assigned_to: matchCrmLead?.assigned_to || null,
-        state: matchCrmLead?.state || item.state || "Maharashtra",
-        city: matchCrmLead?.city || item.city || "Pune",
-        pipeline_stage: matchCrmLead?.pipeline_stage || "new",
-        priority: matchCrmLead?.priority || "warm",
+        status: rawStatus,
+        status_key: normalizedStatus,
+        assigned_name:
+          localAssign?.assigned_name ||
+          item.assigned_name ||
+          item.sub_admin_name ||
+          item.sub_admin?.username ||
+          null,
+        assigned_to:
+          localAssign?.assigned_to ||
+          item.assigned_to ||
+          item.sub_admin_id ||
+          item.sub_admin?.id ||
+          null,
+        state: item.state || null,
+        city: item.city || null,
+        comment: item.comment || "",
       };
     });
-  }, [inquiries, leads]);
+  }, [inquiries, localAssignments]);
 
   // Reusable data table management
   const {
@@ -112,15 +147,15 @@ export const CustomerEnquiry = () => {
     sortBy,
     setSortBy,
     filteredData,
-    statusCounts,
     selectedIds,
     toggleSelect,
     toggleSelectAll,
+    clearSelection,
   } = useDataTable({
     data: enrichedInquiries,
-    searchFields: ["name", "email", "mobile", "message", "city", "state"],
+    searchFields: ["name", "email", "mobile", "message", "city", "state", "comment"],
     initialSortBy: "newest",
-    statusField: "status",
+    statusField: "status_key",
   });
 
   // Export filtered or selected rows
@@ -168,11 +203,10 @@ export const CustomerEnquiry = () => {
       email: row.email,
       state: row.state,
       city: row.city,
-      equipment_interest: row.message?.slice(0, 40) || "General OEM Inquiry",
       message: row.message,
-      pipeline_stage: row.pipeline_stage,
+      comment: row.comment,
       status: row.status,
-      priority: row.priority,
+      priority: row.priority || null,
       assigned_to: row.assigned_to,
       assigned_name: row.assigned_name,
       created_at: row.created_at,
@@ -215,9 +249,15 @@ export const CustomerEnquiry = () => {
                 <span>{row.mobile}</span>
               </a>
             )}
-            <span className="text-[11px] text-slate-400 block truncate">
-              {row.city ? `${row.city}, ` : ""}{row.state}
-            </span>
+            {(row.city || row.state) ? (
+              <span className="text-[11px] text-slate-400 block truncate">
+                {row.city ? `${row.city}, ` : ""}{row.state || ""}
+              </span>
+            ) : row.email ? (
+              <span className="text-[11px] text-slate-400 block truncate">
+                {row.email}
+              </span>
+            ) : null}
           </div>
         ),
       },
@@ -265,30 +305,55 @@ export const CustomerEnquiry = () => {
         label: "Action",
         align: "right",
         render: (_, row) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenLeadDetail(row);
-            }}
-            icon={Eye}
-          >
-            View
-          </Button>
+          <div className="flex items-center justify-end gap-1.5">
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAssignModalLeads([row]);
+                }}
+                icon={UserPlus}
+                title="Assign enquiry to Sub Admin"
+              >
+                Assign
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenLeadDetail(row);
+              }}
+              icon={Eye}
+            >
+              View
+            </Button>
+          </div>
         ),
       },
     ],
-    []
+    [isAdmin]
   );
 
-  const tabs = [
-    { value: "all", label: "All Enquiries", count: statusCounts.all || enrichedInquiries.length },
-    { value: "new", label: "New", count: statusCounts.new || 0 },
-    { value: "contacted", label: "Contacted", count: statusCounts.contacted || 0 },
-    { value: "resolved", label: "Resolved", count: statusCounts.resolved || 0 },
-  ];
+  const statusOptions = useMemo(() => {
+    const countsByKey = {};
+    enrichedInquiries.forEach((item) => {
+      countsByKey[item.status_key] = (countsByKey[item.status_key] || 0) + 1;
+    });
+
+    return [
+      { value: "all", label: `All Statuses (${enrichedInquiries.length})` },
+      ...Object.entries(ENQUIRY_STATUS_CONFIG).map(([key, cfg]) => ({
+        value: key,
+        label: `${cfg.label} (${countsByKey[key] || 0})`,
+      })),
+    ];
+  }, [enrichedInquiries]);
 
   const hasActiveFilters = Boolean(searchTerm.trim() || statusFilter !== "all" || sortBy !== "newest");
 
@@ -330,10 +395,17 @@ export const CustomerEnquiry = () => {
         search={searchTerm}
         onSearchChange={setSearchTerm}
         searchPlaceholder="Search customer, phone, city, requirement..."
-        tabs={tabs}
-        activeTab={statusFilter}
-        onTabChange={setStatusFilter}
         filters={[
+          {
+            key: "status",
+            label: "Status",
+            placeholder: "All Statuses",
+            value: statusFilter,
+            onChange: (val) => setStatusFilter(val || "all"),
+            options: statusOptions,
+            isClearable: false,
+            width: "w-48",
+          },
           {
             key: "sort",
             label: "Sort By",
@@ -357,6 +429,45 @@ export const CustomerEnquiry = () => {
         }}
       />
 
+      {/* Bulk Selection Action Bar (Admin Only) */}
+      {isAdmin && selectedIds.size > 0 && (
+        <div className="p-3 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+          <div className="flex items-center gap-2 text-xs font-semibold text-orange-900 dark:text-orange-200">
+            <span className="px-2 py-0.5 rounded-full bg-orange-600 text-white text-[11px] font-bold">
+              {selectedIds.size}
+            </span>
+            <span>
+              {selectedIds.size === 1 ? "enquiry" : "enquiries"} selected for Sub Admin assignment
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon={X}
+              onClick={clearSelection}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              icon={UserPlus}
+              onClick={() => {
+                const selectedRows = filteredData.filter((row) => selectedIds.has(row.id));
+                if (selectedRows.length > 0) {
+                  setAssignModalLeads(selectedRows);
+                }
+              }}
+            >
+              Assign to Sub Admin
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Main DataTable with integrated Pagination */}
       <DataTable
         columns={columns}
@@ -370,7 +481,11 @@ export const CustomerEnquiry = () => {
         onSelectAll={toggleSelectAll}
         onRowClick={(row) => handleOpenLeadDetail(row)}
         emptyTitle="No customer enquiries found"
-        emptyDescription="No enquiries matched your search or filter settings."
+        emptyDescription={
+          hasActiveFilters
+            ? "No enquiries matched your search or filter settings."
+            : emptyMessage || "No customer enquiries have been received yet."
+        }
         pagination={
           !isLoading && !error && totalRecords > 0
             ? {
@@ -388,7 +503,33 @@ export const CustomerEnquiry = () => {
         isOpen={Boolean(selectedLead)}
         onClose={() => setSelectedLead(null)}
         lead={selectedLead}
+        onAssignClick={isAdmin ? (lead) => setAssignModalLeads([lead]) : undefined}
       />
+
+      {/* Assign Brand Enquiry Leads Modal (Admin Only) */}
+      {isAdmin && (
+        <AssignLeadsModal
+          isOpen={Boolean(assignModalLeads)}
+          onClose={() => setAssignModalLeads(null)}
+          leads={assignModalLeads || []}
+          leadType="brand_enquiry"
+          onSuccess={({ subAdmin, subAdminId, leadIds }) => {
+            const assignedName = subAdmin?.username ? `@${subAdmin.username}` : "Assigned Sub Admin";
+            setLocalAssignments((prev) => {
+              const next = { ...prev };
+              leadIds.forEach((id) => {
+                next[String(id)] = {
+                  assigned_to: subAdminId,
+                  assigned_name: assignedName,
+                };
+              });
+              return next;
+            });
+            clearSelection();
+            fetchEnquiries(page);
+          }}
+        />
+      )}
     </div>
   );
 };

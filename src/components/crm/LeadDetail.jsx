@@ -4,6 +4,7 @@ import {
   Phone,
   MapPin,
   User,
+  UserPlus,
   Clock,
   Send,
   FileCheck,
@@ -13,6 +14,7 @@ import { useCRM } from "../../context/CRMContext";
 import { useAuth } from "../../context/AuthContext";
 import ActivityTimeline from "./ActivityTimeline";
 import AssignmentSelector from "./AssignmentSelector";
+import SearchableSelect from "../common/SearchableSelect";
 import {
   ENQUIRY_STATUS_CONFIG,
   QUOTE_STATUS_CONFIG,
@@ -21,7 +23,7 @@ import {
 } from "../../config/crmStatuses";
 import { formatDate } from "../../utils/dateUtils";
 
-const STATUS_STEPS = [
+const DEFAULT_STATUS_STEPS = [
   { id: LEAD_STATUS.NEW, label: "New" },
   { id: LEAD_STATUS.ASSIGNED, label: "Assigned" },
   { id: LEAD_STATUS.CONTACTED, label: "Contacted" },
@@ -30,12 +32,21 @@ const STATUS_STEPS = [
   { id: LEAD_STATUS.LOST, label: "Lost" },
 ];
 
-export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
+const ENQUIRY_STATUS_STEPS = Object.entries(ENQUIRY_STATUS_CONFIG).map(([id, cfg]) => ({
+  id,
+  label: cfg.label,
+}));
+
+const QUOTE_STATUS_STEPS = Object.entries(QUOTE_STATUS_CONFIG).map(([id, cfg]) => ({
+  id,
+  label: cfg.label,
+}));
+
+export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate, onAssignClick }) => {
   const { role } = useAuth();
   const isAdmin = role === "ADMIN";
   const {
     assignLead,
-    autoAssignLead,
     updateLeadStatus,
     scheduleFollowup,
     logActivity,
@@ -83,9 +94,19 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
   if (!isOpen || !lead) return null;
 
   const isEnquiry = lead.type === "customer_enquiry";
+  const isQuote = lead.type === "equipment_quote";
+  const statusSteps = isEnquiry
+    ? ENQUIRY_STATUS_STEPS
+    : isQuote
+    ? QUOTE_STATUS_STEPS
+    : DEFAULT_STATUS_STEPS;
+  const activeStatusKey = String(lead.status || lead.pipeline_stage || "new")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
   const statusConfig = isEnquiry
-    ? ENQUIRY_STATUS_CONFIG[lead.status] || {}
-    : QUOTE_STATUS_CONFIG[lead.status] || {};
+    ? ENQUIRY_STATUS_CONFIG[activeStatusKey] || {}
+    : QUOTE_STATUS_CONFIG[activeStatusKey] || {};
   const priorityConfig = LEAD_PRIORITY_CONFIG[lead.priority] || {};
 
   const handleStatusChange = async (newStatus) => {
@@ -143,12 +164,14 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
               <span className="font-mono text-xs font-bold text-orange-600 dark:text-orange-400">
                 {lead.lead_code || lead.id}
               </span>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${statusConfig.badgeClass || ""}`}>
-                {statusConfig.label || lead.status}
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${statusConfig.badgeClass || "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"}`}>
+                {statusConfig.label || lead.status || "New"}
               </span>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${priorityConfig.badgeClass || ""}`}>
-                {priorityConfig.label || lead.priority}
-              </span>
+              {lead.priority && (
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${priorityConfig.badgeClass || "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"}`}>
+                  {priorityConfig.label || lead.priority}
+                </span>
+              )}
             </div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
               {lead.customer_name || lead.full_name || lead.name || "Customer Lead"}
@@ -176,26 +199,27 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
           </div>
         </div>
 
-        {/* Lead Status Bar (6 Statuses) */}
-        <div className="px-4 py-2 bg-slate-100 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 overflow-x-auto shrink-0 flex items-center gap-1">
-          {STATUS_STEPS.map((step, idx) => {
-            const currentStatus = (lead.status || lead.pipeline_stage || "new").toLowerCase();
-            const isCurrent = currentStatus === step.id;
-            return (
-              <button
-                key={step.id}
-                type="button"
-                onClick={() => handleStatusChange(step.id)}
-                className={`px-2.5 py-1 rounded text-[10px] font-semibold tracking-wide whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer ${
-                  isCurrent
-                    ? "bg-orange-600 text-white shadow-xs"
-                    : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                <span>{idx + 1}. {step.label}</span>
-              </button>
-            );
-          })}
+        {/* Lead Status Bar (Dropdown) */}
+        <div className="px-4 py-2.5 bg-slate-100/80 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-3">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider shrink-0">
+            Lead Status
+          </span>
+          <div className="w-56">
+            <SearchableSelect
+              options={statusSteps.map((step) => ({
+                value: step.id,
+                label: step.label,
+              }))}
+              value={activeStatusKey}
+              onChange={(val) => {
+                if (val && val !== activeStatusKey) {
+                  handleStatusChange(val);
+                }
+              }}
+              placeholder="Select Status..."
+              isClearable={false}
+            />
+          </div>
         </div>
 
         {/* Drawer Body */}
@@ -207,15 +231,6 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
                 <User className="w-3.5 h-3.5 text-orange-500" />
                 Lead Assignment & Location
               </span>
-              {isAdmin && !lead.assigned_to && (
-                <button
-                  type="button"
-                  onClick={() => autoAssignLead(lead.id)}
-                  className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
-                >
-                  Auto-Assign by Location
-                </button>
-              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -223,7 +238,9 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
                 <p className="text-slate-400">Location</p>
                 <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1 mt-0.5">
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  {lead.city ? `${lead.city}, ` : ""}{lead.state || "Not Specified"}
+                  {lead.city || lead.state
+                    ? `${lead.city ? `${lead.city}, ` : ""}${lead.state || ""}`
+                    : "Not specified"}
                 </p>
               </div>
 
@@ -237,16 +254,27 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
               </div>
             </div>
 
-            {/* Admin Assignment Dropdown */}
+            {/* Admin Assignment Control */}
             {isAdmin && (
               <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/60">
-                <AssignmentSelector
-                  record={lead}
-                  currentAssigneeId={lead.assigned_to}
-                  onAssign={async (subAdminId, assignmentType, overrideReason) => {
-                    await assignLead(lead.id, subAdminId, assignmentType, overrideReason);
-                  }}
-                />
+                {onAssignClick ? (
+                  <button
+                    type="button"
+                    onClick={() => onAssignClick(lead)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{lead.assigned_to ? "Reassign Sub Admin" : "Assign to Sub Admin"}</span>
+                  </button>
+                ) : (
+                  <AssignmentSelector
+                    record={lead}
+                    currentAssigneeId={lead.assigned_to}
+                    onAssign={async (subAdminId, assignmentType, overrideReason) => {
+                      await assignLead(lead.id, subAdminId, assignmentType, overrideReason);
+                    }}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -285,18 +313,27 @@ export const LeadDetail = ({ isOpen, onClose, lead, onQuotationCreate }) => {
               <div>
                 <p className="text-slate-400">Budget Range</p>
                 <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
-                  {lead.budget_range || "Negotiable"}
+                  {lead.budget_range || "Not specified"}
                 </p>
               </div>
             </div>
 
-            {lead.equipment_interest && (
+            {(lead.model_name || lead.equipment_interest) && (
               <div className="p-2.5 rounded-lg bg-orange-500/5 border border-orange-500/15">
                 <p className="text-[10px] font-bold text-orange-600 dark:text-orange-400 uppercase">
                   Equipment Model Requested
                 </p>
                 <p className="font-bold text-slate-900 dark:text-white mt-0.5">
                   {lead.model_name || lead.equipment_interest}
+                </p>
+              </div>
+            )}
+
+            {lead.comment && (
+              <div>
+                <p className="text-slate-400">Admin Assignment Comment</p>
+                <p className="mt-1 p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {lead.comment}
                 </p>
               </div>
             )}

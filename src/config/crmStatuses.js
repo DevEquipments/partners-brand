@@ -14,15 +14,16 @@ export const LEAD_SOURCE_TYPES = {
   DIRECT_LEAD: "direct_lead",
 };
 
-// Customer Enquiry Lifecycle
+// Customer Enquiry Lifecycle (Construction Equipment Dealership CRM)
 export const ENQUIRY_STATUS = {
   NEW: "new",
   ASSIGNED: "assigned",
   CONTACTED: "contacted",
-  REQUIREMENT_GATHERED: "requirement_gathered",
-  QUOTE_REQUESTED: "quote_requested",
-  CLOSED_WON: "closed_won",
-  CLOSED_LOST: "closed_lost",
+  DEMO_SCHEDULED: "demo_scheduled",
+  QUOTATION_SENT: "quotation_sent",
+  NEGOTIATION: "negotiation",
+  ORDER_CONFIRMED: "order_confirmed",
+  ON_HOLD: "on_hold",
 };
 
 export const ENQUIRY_STATUS_CONFIG = {
@@ -44,42 +45,48 @@ export const ENQUIRY_STATUS_CONFIG = {
     badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50",
     dotClass: "bg-amber-500",
   },
-  [ENQUIRY_STATUS.REQUIREMENT_GATHERED]: {
-    label: "Req Gathered",
+  [ENQUIRY_STATUS.DEMO_SCHEDULED]: {
+    label: "Site / Demo Scheduled",
     color: "indigo",
     badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50",
     dotClass: "bg-indigo-500",
   },
-  [ENQUIRY_STATUS.QUOTE_REQUESTED]: {
-    label: "Quote Requested",
+  [ENQUIRY_STATUS.QUOTATION_SENT]: {
+    label: "Quotation Sent",
     color: "orange",
     badgeClass: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-900/50",
     dotClass: "bg-orange-500",
   },
-  [ENQUIRY_STATUS.CLOSED_WON]: {
-    label: "Closed Won",
+  [ENQUIRY_STATUS.NEGOTIATION]: {
+    label: "Negotiation",
+    color: "yellow",
+    badgeClass: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-900/50",
+    dotClass: "bg-yellow-500",
+  },
+  [ENQUIRY_STATUS.ORDER_CONFIRMED]: {
+    label: "Order Confirmed",
     color: "emerald",
     badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50",
     dotClass: "bg-emerald-500",
   },
-  [ENQUIRY_STATUS.CLOSED_LOST]: {
-    label: "Closed Lost",
-    color: "red",
-    badgeClass: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50",
-    dotClass: "bg-red-500",
+  [ENQUIRY_STATUS.ON_HOLD]: {
+    label: "Dropped / On Hold",
+    color: "slate",
+    badgeClass: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700",
+    dotClass: "bg-slate-500",
   },
 };
 
-// Feature Equipment Quotes Lifecycle
+// Feature Equipment Quotes Lifecycle (Heavy Machinery Quoting Pipeline)
 export const QUOTE_STATUS = {
   NEW: "new",
   ASSIGNED: "assigned",
-  VERIFIED: "verified",
-  QUOTATION_PREPARED: "quotation_prepared",
+  MACHINE_MATCHED: "machine_matched",
+  DEMO_SCHEDULED: "demo_scheduled",
   QUOTATION_SENT: "quotation_sent",
-  UNDER_NEGOTIATION: "under_negotiation",
-  DEAL_CLOSED: "deal_closed",
-  DEAL_LOST: "deal_lost",
+  NEGOTIATION: "negotiation",
+  ORDER_CONFIRMED: "order_confirmed",
+  ON_HOLD: "on_hold",
 };
 
 export const QUOTE_STATUS_CONFIG = {
@@ -95,41 +102,41 @@ export const QUOTE_STATUS_CONFIG = {
     badgeClass: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-900/50",
     dotClass: "bg-purple-500",
   },
-  [QUOTE_STATUS.VERIFIED]: {
-    label: "Verified",
+  [QUOTE_STATUS.MACHINE_MATCHED]: {
+    label: "Machine Matched",
     color: "cyan",
     badgeClass: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-200 dark:border-cyan-900/50",
     dotClass: "bg-cyan-500",
   },
-  [QUOTE_STATUS.QUOTATION_PREPARED]: {
-    label: "Quote Prepared",
-    color: "amber",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50",
-    dotClass: "bg-amber-500",
+  [QUOTE_STATUS.DEMO_SCHEDULED]: {
+    label: "Demo Scheduled",
+    color: "indigo",
+    badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50",
+    dotClass: "bg-indigo-500",
   },
   [QUOTE_STATUS.QUOTATION_SENT]: {
-    label: "Quote Sent",
+    label: "Quotation Sent",
     color: "orange",
     badgeClass: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-900/50",
     dotClass: "bg-orange-500",
   },
-  [QUOTE_STATUS.UNDER_NEGOTIATION]: {
+  [QUOTE_STATUS.NEGOTIATION]: {
     label: "Negotiation",
     color: "yellow",
     badgeClass: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-900/50",
     dotClass: "bg-yellow-500",
   },
-  [QUOTE_STATUS.DEAL_CLOSED]: {
-    label: "Deal Won",
+  [QUOTE_STATUS.ORDER_CONFIRMED]: {
+    label: "Order Confirmed",
     color: "emerald",
     badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50",
     dotClass: "bg-emerald-500",
   },
-  [QUOTE_STATUS.DEAL_LOST]: {
-    label: "Deal Lost",
-    color: "red",
-    badgeClass: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-900/50",
-    dotClass: "bg-red-500",
+  [QUOTE_STATUS.ON_HOLD]: {
+    label: "Dropped / On Hold",
+    color: "slate",
+    badgeClass: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700",
+    dotClass: "bg-slate-500",
   },
 };
 

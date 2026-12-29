@@ -28,9 +28,11 @@ export const useSubAdmins = () => {
 
   // Track latest brand and request to prevent race conditions and stale cross-brand states
   const latestBrandIdRef = useRef(brandId);
+
   useEffect(() => {
     latestBrandIdRef.current = brandId;
   }, [brandId]);
+
   const requestIdRef = useRef(0);
 
   const fetchSubAdmins = useCallback(

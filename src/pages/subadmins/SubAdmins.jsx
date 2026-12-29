@@ -144,7 +144,9 @@ export const SubAdmins = () => {
   const liveRemaining =
     liveAllowed !== null
       ? Math.max(0, liveAllowed - liveCurrent)
-      : (remainingSubAdmins !== null ? remainingSubAdmins : null);
+      : remainingSubAdmins !== null
+        ? remainingSubAdmins
+        : null;
 
   const isLimitReached = liveRemaining !== null && liveRemaining <= 0;
 
@@ -152,7 +154,9 @@ export const SubAdmins = () => {
   const [activeAdminTab, setActiveAdminTab] = useState("directory");
 
   // Sub-Admin Activities state (strictly real activities, 0 fake records)
-  const [activities, setActivities] = useState(() => subAdminActivityService.getActivities());
+  const [activities, setActivities] = useState(() =>
+    subAdminActivityService.getActivities(),
+  );
 
   // Action Modals State
   const [editingSubAdmin, setEditingSubAdmin] = useState(null);
@@ -161,7 +165,9 @@ export const SubAdmins = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubAdmin, setSelectedSubAdmin] = useState(null);
-  const [viewMode, setViewMode] = useState(urlView || (urlSubAdminId ? "detail" : "list"));
+  const [viewMode, setViewMode] = useState(
+    urlView || (urlSubAdminId ? "detail" : "list"),
+  );
 
   // Add Sub Admin Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -199,7 +205,7 @@ export const SubAdmins = () => {
       // 1. Confirm limit information has loaded successfully
       if (!isLimitsLoaded && liveRemaining === null) {
         throw new Error(
-          "Account capacity information is still verifying with the server. Please wait a moment."
+          "Account capacity information is still verifying with the server. Please wait a moment.",
         );
       }
 
@@ -212,7 +218,9 @@ export const SubAdmins = () => {
 
       // 3. Confirm brand identity is resolved
       if (!activeBrandId) {
-        throw new Error("Brand identifier is unavailable. Please verify your brand session.");
+        throw new Error(
+          "Brand identifier is unavailable. Please verify your brand session.",
+        );
       }
 
       const response = await createSubAdmin({
@@ -226,6 +234,10 @@ export const SubAdmins = () => {
         gst: (formValues.gst || "").trim(),
         email: formValues.email.trim().toLowerCase(),
       });
+
+      if (!response || response.data) {
+        toast.error(error);
+      }
 
       // Record activity immediately
       subAdminActivityService.logAction({
@@ -253,7 +265,7 @@ export const SubAdmins = () => {
     if (isLimitReached) {
       toast.error(
         `Cannot add Sub Admin: Brand has reached its account limit (${liveAllowed ?? "—"} allowed).`,
-        { id: "subadmin-limit-reached" }
+        { id: "subadmin-limit-reached" },
       );
       return;
     }
@@ -320,7 +332,9 @@ export const SubAdmins = () => {
   };
 
   const handlePasswordSave = async (target, _newPassword) => {
-    toast.success(`Password reset for @${target.username}.`, { id: "subadmin-pwd-toast" });
+    toast.success(`Password reset for @${target.username}.`, {
+      id: "subadmin-pwd-toast",
+    });
     setPasswordSubAdmin(null);
   };
 
@@ -335,17 +349,28 @@ export const SubAdmins = () => {
       const matchSerial = serialNo === q || serialNo.includes(q);
       const matchUser = (member.username || "").toLowerCase().includes(q);
       const matchEmail = (member.email || "").toLowerCase().includes(q);
-      const matchCompany = (member.company_name || "").toLowerCase().includes(q);
-      const matchPhone = (member.phone_no || member.phone || "").toLowerCase().includes(q);
-      const matchAddress = (member.office_address || "").toLowerCase().includes(q);
+      const matchCompany = (member.company_name || "")
+        .toLowerCase()
+        .includes(q);
+      const matchPhone = (member.phone_no || member.phone || "")
+        .toLowerCase()
+        .includes(q);
+      const matchAddress = (member.office_address || "")
+        .toLowerCase()
+        .includes(q);
       const matchGst = (member.gst || "").toLowerCase().includes(q);
       const { text: statusText, isActive } = normalizeSubAdminStatus(
         member.status,
-        member.status_text
+        member.status_text,
       );
       const matchStatus =
         statusText.toLowerCase().includes(q) ||
-        (isActive === true ? "active" : isActive === false ? "inactive deactive" : "").includes(q);
+        (isActive === true
+          ? "active"
+          : isActive === false
+            ? "inactive deactive"
+            : ""
+        ).includes(q);
 
       return (
         matchSerial ||
@@ -367,12 +392,20 @@ export const SubAdmins = () => {
   };
 
   // Keep viewMode in sync when URL query params change
-  const effectiveViewMode = urlView || (urlSubAdminId ? (urlView === "access" ? "access" : "detail") : viewMode);
+  const effectiveViewMode =
+    urlView ||
+    (urlSubAdminId ? (urlView === "access" ? "access" : "detail") : viewMode);
 
   // Sync selectedSubAdmin when URL parameter changes
   const targetUrlId = urlSubAdminId;
-  const currentSelectedId = selectedSubAdmin?.id ? String(selectedSubAdmin.id) : null;
-  if (targetUrlId && currentSelectedId !== String(targetUrlId) && subAdmins.length > 0) {
+  const currentSelectedId = selectedSubAdmin?.id
+    ? String(selectedSubAdmin.id)
+    : null;
+  if (
+    targetUrlId &&
+    currentSelectedId !== String(targetUrlId) &&
+    subAdmins.length > 0
+  ) {
     const matched = subAdmins.find((m) => String(m.id) === String(targetUrlId));
     if (matched && matched !== selectedSubAdmin) {
       setSelectedSubAdmin(matched);
@@ -382,7 +415,10 @@ export const SubAdmins = () => {
   // Keep selectedSubAdmin in sync with latest subAdmins array (e.g. when status changes)
   const currentSubAdmin = useMemo(() => {
     if (!selectedSubAdmin?.id) return null;
-    return subAdmins.find((m) => String(m.id) === String(selectedSubAdmin.id)) || selectedSubAdmin;
+    return (
+      subAdmins.find((m) => String(m.id) === String(selectedSubAdmin.id)) ||
+      selectedSubAdmin
+    );
   }, [subAdmins, selectedSubAdmin]);
 
   // Admin access guard
@@ -396,7 +432,8 @@ export const SubAdmins = () => {
           Admin Access Required
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Sub Admin operator management is strictly reserved for primary brand administrators.
+          Sub Admin operator management is strictly reserved for primary brand
+          administrators.
         </p>
       </div>
     );
@@ -410,7 +447,10 @@ export const SubAdmins = () => {
         onBack={() => {
           if (selectedSubAdmin) {
             setViewMode("detail");
-            setSearchParams({ subAdminId: selectedSubAdmin.id, view: "detail" });
+            setSearchParams({
+              subAdminId: selectedSubAdmin.id,
+              view: "detail",
+            });
           } else {
             setViewMode("list");
             setSelectedSubAdmin(null);
@@ -493,7 +533,9 @@ export const SubAdmins = () => {
       render: (email) => (
         <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="truncate max-w-[200px]" title={email}>{email || "-"}</span>
+          <span className="truncate max-w-[200px]" title={email}>
+            {email || "-"}
+          </span>
         </span>
       ),
     },
@@ -504,7 +546,9 @@ export const SubAdmins = () => {
       render: (company) => (
         <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium min-w-0">
           <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="truncate max-w-[160px]" title={company}>{company || "-"}</span>
+          <span className="truncate max-w-[160px]" title={company}>
+            {company || "-"}
+          </span>
         </span>
       ),
     },
@@ -539,7 +583,7 @@ export const SubAdmins = () => {
       render: (_, member) => {
         const { isActive, text, dotClass } = normalizeSubAdminStatus(
           member.status,
-          member.status_text
+          member.status_text,
         );
         const isUpdating = updatingSubAdminIds.has(member.id);
 
@@ -558,15 +602,17 @@ export const SubAdmins = () => {
               {isUpdating ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-600 dark:text-orange-400 shrink-0" />
               ) : (
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`}
+                />
               )}
               <span
                 className={`text-xs font-semibold select-none truncate ${
                   isActive === true
                     ? "text-emerald-700 dark:text-emerald-400"
                     : isActive === false
-                    ? "text-slate-500 dark:text-slate-400"
-                    : "text-amber-600 dark:text-amber-400"
+                      ? "text-slate-500 dark:text-slate-400"
+                      : "text-amber-600 dark:text-amber-400"
                 }`}
               >
                 {isUpdating ? "Updating..." : text}
@@ -665,7 +711,8 @@ export const SubAdmins = () => {
             <span className="truncate">Sub Admins Management</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Manage regional Sub Admin operators and review administrative activity history.
+            Manage regional Sub Admin operators and review administrative
+            activity history.
           </p>
         </div>
 
@@ -700,8 +747,18 @@ export const SubAdmins = () => {
       {isAdmin && (
         <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-0.5 overflow-x-auto">
           {[
-            { key: "directory", label: "Sub Admins", icon: Users, count: liveCurrent },
-            { key: "activity", label: "Activity History", icon: History, count: activities.length },
+            {
+              key: "directory",
+              label: "Sub Admins",
+              icon: Users,
+              count: liveCurrent,
+            },
+            {
+              key: "activity",
+              label: "Activity History",
+              icon: History,
+              count: activities.length,
+            },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeAdminTab === tab.key;
@@ -739,7 +796,9 @@ export const SubAdmins = () => {
       {isAdmin && activeAdminTab === "activity" && (
         <SubAdminActivityHistory
           activities={activities}
-          onRefresh={() => setActivities(subAdminActivityService.getActivities())}
+          onRefresh={() =>
+            setActivities(subAdminActivityService.getActivities())
+          }
         />
       )}
 
@@ -794,15 +853,15 @@ export const SubAdmins = () => {
                   liveRemaining === null
                     ? "Slot availability unavailable"
                     : liveRemaining <= 0
-                    ? "Capacity limit reached"
-                    : `${liveRemaining} slot${liveRemaining === 1 ? "" : "s"} available`
+                      ? "Capacity limit reached"
+                      : `${liveRemaining} slot${liveRemaining === 1 ? "" : "s"} available`
                 }
                 badge={
                   liveRemaining === null
                     ? "Unavailable"
                     : liveRemaining <= 0
-                    ? "Quota Full"
-                    : "Available"
+                      ? "Quota Full"
+                      : "Available"
                 }
                 color={
                   liveRemaining !== null && liveRemaining <= 0
@@ -889,8 +948,8 @@ export const SubAdmins = () => {
                 isLimitReached
                   ? "Sub Admin limit reached. No slots remaining."
                   : !isLimitsLoaded
-                  ? "Verifying capacity limits..."
-                  : "Register Sub Admin"
+                    ? "Verifying capacity limits..."
+                    : "Register Sub Admin"
               }
             >
               Register Sub Admin
@@ -928,7 +987,8 @@ export const SubAdmins = () => {
                   Sub Admin limit reached ({allowedSubAdmins ?? "—"} allowed)
                 </p>
                 <p className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
-                  This brand has reached its maximum permitted Sub Admin accounts. No remaining slots are available.
+                  This brand has reached its maximum permitted Sub Admin
+                  accounts. No remaining slots are available.
                 </p>
               </div>
             </div>
@@ -941,7 +1001,8 @@ export const SubAdmins = () => {
                 </span>
               </div>
               <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                {remainingSubAdmins} of {allowedSubAdmins ?? "—"} slots remaining
+                {remainingSubAdmins} of {allowedSubAdmins ?? "—"} slots
+                remaining
               </span>
             </div>
           ) : null}
